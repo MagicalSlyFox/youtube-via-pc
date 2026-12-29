@@ -17,6 +17,9 @@ from pathlib import Path
 import winbox_terminal_client as wb
 
 BASE_DIR = Path(__file__).resolve().parent
+# Maintenance switch: while this file exists, the dashboard does not open
+# WinBox sessions. Manual runs can bypass it with YT_WB_FORCE=1.
+PAUSE_FILE = BASE_DIR / "router_poll.pause"
 
 
 def load_config():
@@ -46,6 +49,12 @@ def drain(client, seconds):
 
 def main():
     cfg = load_config()
+    if PAUSE_FILE.exists() and os.environ.get("YT_WB_FORCE") != "1":
+        print(
+            "router polling paused: remove %s to resume (or set YT_WB_FORCE=1)" % PAUSE_FILE.name,
+            file=sys.stderr,
+        )
+        return 3
     args = sys.argv[1:]
     if args and not args[0].startswith("/"):
         host = args[0]
@@ -98,6 +107,10 @@ def main():
                     break
             print(clean(buf))
     finally:
+        try:
+            client.close_terminal()
+        except Exception:
+            pass
         try:
             client.close()
         except Exception:

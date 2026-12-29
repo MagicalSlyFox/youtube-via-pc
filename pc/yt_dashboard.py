@@ -2,6 +2,7 @@
 # Web dashboard for the YouTube-via-PC prototype.
 # Standard library only: HTTP server + status API + small background router poller.
 
+import ipaddress
 import json
 import logging
 import os
@@ -17,12 +18,12 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 BASE_DIR = Path(__file__).resolve().parent
+CONFIG_PATH = Path(os.environ.get("YT_CONFIG", str(BASE_DIR / "config.json")))
 
 
 def load_config():
-    path = Path(os.environ.get("YT_CONFIG", str(BASE_DIR / "config.json")))
     try:
-        return json.loads(path.read_text(encoding="utf-8-sig"))
+        return json.loads(CONFIG_PATH.read_text(encoding="utf-8-sig"))
     except FileNotFoundError:
         return {}
     except Exception as e:
@@ -36,6 +37,8 @@ DASHBOARD_LOG = BASE_DIR / "yt_dashboard.log"
 DASHBOARD_HTML = BASE_DIR / "yt_dashboard.html"
 SYSTEM_PS1 = BASE_DIR / "yt_dashboard_system.ps1"
 RESTART_PS1 = BASE_DIR / "yt_dashboard_restart_proxy.ps1"
+RESTART_USER_PS1 = BASE_DIR / "yt_dashboard_user_restart.ps1"
+FIREWALL_CLIENT_PS1 = BASE_DIR / "yt_dashboard_allow_client.ps1"
 WB_DRIVER = BASE_DIR / "wb_driver.py"
 PYTHON_EXE = Path(sys.executable).with_name("python.exe")
 ROUTER_HOST = str(CONFIG.get("router_host", "10.77.31.1"))
@@ -43,16 +46,28 @@ LISTEN_HOST = str(CONFIG.get("dashboard_host", "0.0.0.0"))
 LISTEN_PORT = int(CONFIG.get("dashboard_port", 8090))
 PROXY_PORT = int(CONFIG.get("proxy_port", 8443))
 PROXY_TASK_NAME = str(CONFIG.get("task_proxy_name", "YoutubeViaPcProxy"))
+# User mode: the dashboard and proxy run as the current user (no UAC, no
+# scheduled tasks). Proxy restarts are then done by a PowerShell helper
+# instead of Task Scheduler.
+USER_MODE = ("--user-mode" in sys.argv) or (os.environ.get("YT_USER_MODE") == "1")
 ROUTER_OK_INTERVAL = 20.0
 ROUTER_FAIL_INTERVAL = 8.0
 SYS_CACHE_TTL = 2.0
 
 logger = logging.getLogger("yt_dashboard")
 
+ROUTER_NAT_COMMENT = "phone-youtube-sni-proxy"
+ROUTER_QUIC_COMMENT = "phone-youtube-block-quic"
+ROUTER_IPV6_COMMENT = "phone-block-ipv6"
 ROUTER_COMMANDS = [
-    "/ip firewall nat print stats without-paging where comment=phone-youtube-sni-proxy",
-    "/ip firewall filter print stats without-paging where comment=phone-youtube-block-quic",
-    "/ipv6 firewall filter print stats without-paging where comment=phone-block-ipv6",
+    "/ip firewall nat print stats without-paging where comment=" + ROUTER_NAT_COMMENT,
+    "/ip firewall filter print stats without-paging where comment=" + ROUTER_QUIC_COMMENT,
+    "/ipv6 firewall filter print stats without-paging where comment=" + ROUTER_IPV6_COMMENT,
+]
+ROUTER_SRC_COMMANDS = [
+    "/ip firewall nat print without-paging where comment=" + ROUTER_NAT_COMMENT,
+    "/ip firewall filter print without-paging where comment=" + ROUTER_QUIC_COMMENT,
+    "/ipv6 firewall filter print without-paging where comment=" + ROUTER_IPV6_COMMENT,
 ]
 
 
@@ -82,6 +97,102 @@ def iso_to_epoch(value):
 
 def now_iso():
     return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+# ---------------------------------------------------------------------------
+# Client range settings (WireGuard clients intercepted by MikroTik)
+# ---------------------------------------------------------------------------
+
+MIN_PREFIX4 = 8
+MIN_PREFIX6 = 16
+_config_lock = threading.Lock()
+
+
+def parse_client_subnet(value, version=4, allow_empty=False):
+    """Return a canonical CIDR string. A bare IP becomes /32 or /128."""
+    text = str(value or "").strip()
+    if not text:
+        if allow_empty:
+            return ""
+        raise ValueError("диапазон не задан")
+    if "/" not in text:
+        text += "/32" if version == 4 else "/128"
+    try:
+        net = ipaddress.ip_network(text, strict=False)
+    except ValueError:
+        raise ValueError("некорректный IPv%d-диапазон: %s" % (version, value))
+    if net.version != version:
+        raise ValueError("ожидается IPv%d-адрес или подсеть, получено: %s" % (version, value))
+    min_prefix = MIN_PREFIX4 if version == 4 else MIN_PREFIX6
+    if net.prefixlen < min_prefix:
+        raise ValueError(
+            "слишком широкий диапазон /%d; минимально допустимый — /%d" % (net.prefixlen, min_prefix)
+        )
+    return str(net)
+
+
+def current_client_subnet():
+    """Configured IPv4 client range; legacy phone_ipv4 is used as a fallback."""
+    try:
+        if str(CONFIG.get("client_subnet") or "").strip():
+            return parse_client_subnet(CONFIG.get("client_subnet"), 4)
+        phone = str(CONFIG.get("phone_ipv4") or "").strip()
+        if phone:
+            return parse_client_subnet(phone, 4)
+    except ValueError:
+        return ""
+    return ""
+
+
+def current_client_subnet6():
+    try:
+        return parse_client_subnet(CONFIG.get("client_subnet6"), 6, allow_empty=True)
+    except ValueError:
+        return ""
+
+
+def save_config(updates):
+    """Atomically merge updates into config.json and reload CONFIG in place."""
+    with _config_lock:
+        try:
+            disk = json.loads(CONFIG_PATH.read_text(encoding="utf-8-sig"))
+            if not isinstance(disk, dict):
+                raise ValueError("config.json должен содержать JSON-объект")
+        except FileNotFoundError:
+            disk = dict(CONFIG)
+        except Exception as e:
+            raise RuntimeError("не удалось перечитать config.json: %s" % e)
+        disk.update(updates)
+        tmp = CONFIG_PATH.with_name(CONFIG_PATH.name + ".tmp")
+        try:
+            tmp.write_text(json.dumps(disk, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            os.replace(str(tmp), str(CONFIG_PATH))
+        except Exception as e:
+            try:
+                tmp.unlink()
+            except Exception:
+                pass
+            raise RuntimeError("не удалось записать config.json: %s" % e)
+        CONFIG.clear()
+        CONFIG.update(disk)
+
+
+def _allowed_list(key):
+    value = CONFIG.get(key)
+    if isinstance(value, list):
+        return [str(x).strip() for x in value if str(x).strip()]
+    return []
+
+
+def _subnet_covered(net, allowed):
+    for item in allowed:
+        try:
+            other = ipaddress.ip_network(str(item).strip(), strict=False)
+        except ValueError:
+            continue
+        if other.version == net.version and net.subnet_of(other):
+            return True
+    return False
 
 
 def run_ps_file(path, timeout, extra_args=None):
@@ -351,30 +462,115 @@ def parse_rule_stats(body):
     return best
 
 
-def collect_router_rules():
+_router_op_lock = threading.Lock()
+_router_wake = threading.Event()
+SRC_ADDRESS_RE = re.compile(r"src-address=([^\s;\"]+)")
+WB_ERROR_MARKERS = (
+    "Traceback",
+    "AuthenticationError",
+    "Script Error",
+    "syntax error",
+    "bad parameter",
+    "no such item",
+    "invalid value",
+    "input does not match",
+    "timeout",
+)
+
+
+def run_wb_commands(commands, timeout=60):
+    """Run WinBox terminal commands serially and return raw driver output."""
     env = dict(os.environ)
     env.setdefault("PYTHONIOENCODING", "utf-8")
-    proc = subprocess.run(
-        [str(PYTHON_EXE), str(WB_DRIVER), ROUTER_HOST] + ROUTER_COMMANDS,
-        cwd=str(BASE_DIR),
-        env=env,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        timeout=45,
-    )
+    with _router_op_lock:
+        proc = subprocess.run(
+            [str(PYTHON_EXE), str(WB_DRIVER), ROUTER_HOST] + list(commands),
+            cwd=str(BASE_DIR),
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            timeout=timeout,
+        )
     out = proc.stdout.decode("utf-8", errors="replace")
-    if "Traceback" in out or "AuthenticationError" in out or "syntax error" in out or proc.returncode != 0:
+    lowered = out.lower()
+    if proc.returncode != 0 or any(marker in out or marker.lower() in lowered for marker in WB_ERROR_MARKERS):
         lines = [ln.strip() for ln in out.splitlines() if ln.strip()]
         raise RuntimeError("wb_driver: " + (" | ".join(lines[-3:]) if lines else "exit %s" % proc.returncode))
+    return out
 
+
+def _wb_sections(out):
+    """Map each command text to the concatenated bodies from wb_driver output."""
+    sections = {}
+    for part in out.split("### CMD: ")[1:]:
+        first, _, body = part.partition("\n")
+        sections.setdefault(first.strip(), []).append(body)
+    return sections
+
+
+def _src_from_body(body, version=None):
+    for match in SRC_ADDRESS_RE.finditer(body):
+        try:
+            net = ipaddress.ip_network(match.group(1), strict=False)
+        except ValueError:
+            continue
+        if version is None or net.version == version:
+            return str(net)
+    return None
+
+
+def read_router_client_range():
+    """Read the current src-address values of the three project rules."""
+    out = run_wb_commands(ROUTER_SRC_COMMANDS, timeout=60)
+    sections = _wb_sections(out)
+    nat = _src_from_body("".join(sections.get(ROUTER_SRC_COMMANDS[0], [])), 4)
+    quic = _src_from_body("".join(sections.get(ROUTER_SRC_COMMANDS[1], [])), 4)
+    ipv6 = _src_from_body("".join(sections.get(ROUTER_SRC_COMMANDS[2], [])), 6)
+    return {"nat": nat, "quic": quic, "ipv6": ipv6}
+
+
+def _write_router_client_range(v4, v6):
+    """Set src-address on the project rules and verify the result on 3011.
+
+    v6 empty means "leave the IPv6 rule untouched".
+    """
+    set_nat = "/ip firewall nat set [find comment=%s] src-address=%s" % (ROUTER_NAT_COMMENT, v4)
+    set_quic = "/ip firewall filter set [find comment=%s] src-address=%s" % (ROUTER_QUIC_COMMENT, v4)
+    set_ipv6 = "/ipv6 firewall filter set [find comment=%s] src-address=%s" % (ROUTER_IPV6_COMMENT, v6)
+    commands = [set_nat, set_quic]
+    if v6:
+        commands.append(set_ipv6)
+    commands.extend(ROUTER_SRC_COMMANDS)
+    out = run_wb_commands(commands, timeout=90)
+    sections = _wb_sections(out)
+
+    checks = [
+        ("NAT TCP/443", ROUTER_SRC_COMMANDS[0], 4, v4),
+        ("QUIC UDP/443", ROUTER_SRC_COMMANDS[1], 4, v4),
+    ]
+    if v6:
+        checks.append(("IPv6 filter", ROUTER_SRC_COMMANDS[2], 6, v6))
+    problems = []
+    for label, cmd, version, expected in checks:
+        got = _src_from_body("".join(sections.get(cmd, [])), version)
+        if got is None:
+            problems.append("%s: правило не найдено или у него нет src-address" % label)
+        elif ipaddress.ip_network(got, strict=False) != ipaddress.ip_network(expected, strict=False):
+            problems.append("%s: на 3011 %s, ожидалось %s" % (label, got, expected))
+    if problems:
+        raise RuntimeError("; ".join(problems))
+
+
+def collect_router_rules():
+    out = run_wb_commands(ROUTER_COMMANDS, timeout=45)
     parsed = {}
     for part in out.split("### CMD: ")[1:]:
         first, _, body = part.partition("\n")
-        if "phone-youtube-sni-proxy" in first:
+        if ROUTER_NAT_COMMENT in first:
             parsed["nat"] = parse_rule_stats(body)
-        elif "phone-youtube-block-quic" in first:
+        elif ROUTER_QUIC_COMMENT in first:
             parsed["quic"] = parse_rule_stats(body)
-        elif "phone-block-ipv6" in first:
+        elif ROUTER_IPV6_COMMENT in first:
             parsed["ipv6"] = parse_rule_stats(body)
     missing = [k for k in ("nat", "quic", "ipv6") if k not in parsed]
     if missing:
@@ -382,10 +578,15 @@ def collect_router_rules():
     return parsed
 
 
+def wake_router_poller():
+    _router_wake.set()
+
+
 def router_loop():
     global _router_state
     prev_rules = None
     prev_ts = None
+    fail_streak = 0
     while True:
         attempt_ts = time.time()
         try:
@@ -418,6 +619,7 @@ def router_loop():
                 }
             prev_rules = rules
             prev_ts = attempt_ts
+            fail_streak = 0
             sleep_for = ROUTER_OK_INTERVAL
         except Exception as e:
             err_text = str(e).replace("\n", " ")
@@ -432,8 +634,12 @@ def router_loop():
                     "rules": prev_rules if prev_rules is not None else _router_state.get("rules"),
                 }
             logger.warning("router 3011 poll failed: %s", err_text)
-            sleep_for = ROUTER_FAIL_INTERVAL
-        time.sleep(sleep_for)
+            # Back off when 3011 is unreachable: each attempt may take the full
+            # WinBox timeout, and hammering the router must not keep it busy.
+            fail_streak = min(fail_streak + 1, 5)
+            sleep_for = min(90.0, ROUTER_FAIL_INTERVAL * (2 ** (fail_streak - 1)))
+        _router_wake.wait(sleep_for)
+        _router_wake.clear()
 
 
 def get_router_snapshot():
@@ -488,7 +694,7 @@ def compute_overall(proxy, router):
         return {
             "state": "warn",
             "title": "Перехват на 3011 отключён",
-            "detail": "На 3011 нет правила phone-youtube-sni-proxy — YouTube с телефона идёт мимо ПК.",
+            "detail": "На 3011 нет правила phone-youtube-sni-proxy — YouTube из WireGuard идёт мимо ПК.",
         }
     if not rules.get("quic", {}).get("present"):
         return {
@@ -507,12 +713,15 @@ def compute_overall(proxy, router):
     clients = proxy.get("clients") or 0
     if clients > 0 or (age is not None and age <= 30):
         if age is not None and age <= 30:
-            detail = "Идёт трафик с телефона; последняя активность %s с назад." % int(age)
+            detail = "Идёт трафик через WireGuard; последняя активность %s с назад." % int(age)
         else:
-            detail = "Есть открытые TCP-сессии с телефона."
+            detail = "Есть открытые TCP-сессии через WireGuard."
         return {"state": "ok", "title": "Работает", "detail": detail}
 
-    detail = "Прокси слушает %s, перехват на 3011 включён. Активности с телефона сейчас нет." % PROXY_PORT
+    subnet = current_client_subnet()
+    detail = "Прокси слушает %s, перехват на 3011 включён (диапазон %s). Активности из WireGuard сейчас нет." % (
+        PROXY_PORT, subnet or "не задан"
+    )
     return {"state": "idle", "title": "Готов к работе", "detail": detail}
 
 
@@ -589,13 +798,16 @@ def build_status():
         "generated_at": time.time(),
         "generated_at_iso": now_iso(),
         "host": host,
-        "version": "1.0",
+        "version": "1.1",
         "meta": {
             "router_host": ROUTER_HOST,
             "proxy_port": PROXY_PORT,
             "dashboard_port": LISTEN_PORT,
             "phone_ipv4": str(CONFIG.get("phone_ipv4", "")),
+            "client_subnet": current_client_subnet(),
+            "client_subnet6": current_client_subnet6(),
             "task_proxy_name": PROXY_TASK_NAME,
+            "user_mode": USER_MODE,
         },
         "proxy": proxy,
         "router": router,
@@ -605,18 +817,50 @@ def build_status():
 
 
 _restart_lock = threading.Lock()
+_settings_lock = threading.Lock()
+
+
+def resolve_pythonw():
+    candidates = [CONFIG.get("pythonw_path")]
+    try:
+        candidates.append(str(Path(sys.executable).with_name("pythonw.exe")))
+    except Exception:
+        pass
+    try:
+        if CONFIG.get("python_path"):
+            candidates.append(str(Path(str(CONFIG.get("python_path"))).with_name("pythonw.exe")))
+    except Exception:
+        pass
+    for candidate in candidates:
+        if candidate and Path(str(candidate)).is_file():
+            return Path(str(candidate))
+    fallback = Path(sys.executable)
+    if fallback.is_file():
+        return fallback
+    raise RuntimeError("pythonw.exe не найден; укажите pythonw_path в config.json")
 
 
 def restart_proxy():
     if not _restart_lock.acquire(blocking=False):
         return 409, {"success": False, "error": "Перезапуск уже выполняется."}
     try:
-        logger.info("proxy restart requested")
+        logger.info("proxy restart requested (%s mode)", "user" if USER_MODE else "system")
         invalidate_system_cache()
-        rc, out, err = run_ps_file(
-            RESTART_PS1, 45,
-            ["-ProxyPort", str(PROXY_PORT), "-ProxyTaskName", PROXY_TASK_NAME],
-        )
+        if USER_MODE:
+            rc, out, err = run_ps_file(
+                RESTART_USER_PS1, 45,
+                [
+                    "-ProxyPort", str(PROXY_PORT),
+                    "-ProxyScript", str(BASE_DIR / "yt_sni_proxy.py"),
+                    "-Pythonw", str(resolve_pythonw()),
+                    "-WorkDir", str(BASE_DIR),
+                ],
+            )
+        else:
+            rc, out, err = run_ps_file(
+                RESTART_PS1, 45,
+                ["-ProxyPort", str(PROXY_PORT), "-ProxyTaskName", PROXY_TASK_NAME],
+            )
         try:
             res = last_json_line(out)
         except Exception:
@@ -635,6 +879,131 @@ def restart_proxy():
 def invalidate_system_cache():
     with _sys_lock:
         _sys_cache["ts"] = 0.0
+
+
+def set_client_range(raw4, raw6):
+    """Apply a new client range to MikroTik rules, config.json and firewall."""
+    if not _settings_lock.acquire(blocking=False):
+        return 409, {"success": False, "error": "Сохранение настроек уже выполняется."}
+    try:
+        try:
+            new4 = parse_client_subnet(raw4, 4)
+            new6 = parse_client_subnet(raw6, 6, allow_empty=True)
+        except ValueError as e:
+            return 400, {"success": False, "error": str(e)}
+
+        old4 = current_client_subnet()
+        old6 = current_client_subnet6()
+        try:
+            actual = read_router_client_range()
+        except Exception as e:
+            return 502, {
+                "success": False,
+                "error": "Не удалось прочитать правила 3011: " + str(e).replace("\n", " ")[:400],
+            }
+        if not actual.get("nat") or not actual.get("quic"):
+            return 409, {
+                "success": False,
+                "error": "На 3011 не найдены правила перехвата. Импортируйте mikrotik/setup.rsc или восстановите правила, затем повторите.",
+            }
+        rollback4 = actual["nat"]
+        rollback6 = actual.get("ipv6") or old6
+        if new6 and not rollback6:
+            return 409, {
+                "success": False,
+                "error": "Не удалось определить текущий IPv6-диапазон правила на 3011; измените только IPv4 или сначала восстановите IPv6-правило.",
+            }
+
+        logger.info(
+            "client range change requested: router=%s/%s -> %s/%s (config %s/%s)",
+            actual["nat"], actual.get("ipv6") or "-", new4, new6 or "(keep)", old4 or "-", old6 or "-",
+        )
+        try:
+            _write_router_client_range(new4, new6)
+        except Exception as e:
+            err = str(e).replace("\n", " ")
+            rollback_ok = True
+            rollback_err = None
+            try:
+                _write_router_client_range(rollback4, rollback6 if new6 else "")
+            except Exception as re:
+                rollback_ok = False
+                rollback_err = str(re).replace("\n", " ")
+            msg = "Не удалось применить диапазон на 3011: " + err[:400]
+            if rollback_ok:
+                msg += ". Прежние значения правил восстановлены."
+            else:
+                msg += ". ВНИМАНИЕ: откат не удался: " + str(rollback_err)[:300]
+            logger.error("client range apply failed: %s", msg)
+            return 502, {"success": False, "error": msg}
+
+        updates = {"client_subnet": new4}
+        if new6:
+            updates["client_subnet6"] = new6
+        net4 = ipaddress.ip_network(new4, strict=False)
+        for key in ("proxy_allowed_remote", "dashboard_allowed_remote"):
+            allowed = _allowed_list(key)
+            if not _subnet_covered(net4, allowed):
+                updates[key] = allowed + [new4]
+        try:
+            save_config(updates)
+        except Exception as e:
+            rb_ok = True
+            rb_err = None
+            try:
+                _write_router_client_range(rollback4, rollback6 if new6 else "")
+            except Exception as re:
+                rb_ok = False
+                rb_err = str(re).replace("\n", " ")
+            msg = "Диапазон применён на 3011, но конфигурация не сохранена: %s." % e
+            if rb_ok:
+                msg += " Прежние значения правил на 3011 восстановлены."
+            else:
+                msg += " Откат на 3011 не удался: " + str(rb_err)[:300]
+            logger.error("client range config save failed: %s", msg)
+            return 500, {"success": False, "error": msg}
+
+        fw = {"success": True, "changed": [], "missing": [], "error": None}
+        try:
+            rc, out, err = run_ps_file(FIREWALL_CLIENT_PS1, 30, ["-Subnet", new4])
+            res = last_json_line(out)
+            fw = {
+                "success": bool(res.get("success")),
+                "changed": res.get("changed") or [],
+                "missing": res.get("missing") or [],
+                "error": res.get("error"),
+            }
+        except Exception as e:
+            fw = {"success": False, "changed": [], "missing": [], "error": str(e)[-300:]}
+
+        warnings = []
+        if fw.get("success") is False:
+            warnings.append(
+                "Диапазон на 3011 применён, но правила фаервола Windows не обновлены: %s. "
+                "Добавьте %s в разрешённые удалённые адреса ytpc-proxy-in / ytpc-dashboard-in "
+                "или переустановите pc/install.ps1 от администратора." % (fw.get("error") or "неизвестная ошибка", new4)
+            )
+        elif fw.get("missing"):
+            warnings.append(
+                "Правила фаервола Windows не найдены: %s. Панель и прокси доступны с этого ПК; "
+                "чтобы открыть доступ из LAN/WireGuard, запустите pc/install.ps1 от администратора." % ", ".join(fw["missing"])
+            )
+        elif fw.get("changed"):
+            logger.info("windows firewall updated for %s: %s", new4, ", ".join(fw["changed"]))
+
+        wake_router_poller()
+        invalidate_system_cache()
+        logger.info("client range applied: %s -> %s%s", old4 or "-", new4, ("; ipv6 -> " + new6) if new6 else "")
+        return 200, {
+            "success": True,
+            "client_subnet": new4,
+            "client_subnet6": new6 or current_client_subnet6(),
+            "router": {"changed": ["nat", "quic"] + (["ipv6"] if new6 else [])},
+            "firewall": fw,
+            "warnings": warnings,
+        }
+    finally:
+        _settings_lock.release()
 
 
 # ---------------------------------------------------------------------------
@@ -693,7 +1062,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urlparse(self.path).path
-        if path != "/api/proxy/restart":
+        if path not in ("/api/proxy/restart", "/api/settings/client-range"):
             self._json(404, {"success": False, "error": "not found"})
             return
 
@@ -703,19 +1072,36 @@ class Handler(BaseHTTPRequestHandler):
         if origin and host and urlparse(origin).netloc != host:
             self._json(403, {"success": False, "error": "forbidden origin"})
             return
-        if self.headers.get("X-Dashboard-Action") != "restart-proxy":
-            self._json(403, {"success": False, "error": "missing X-Dashboard-Action header"})
+
+        if path == "/api/proxy/restart":
+            if self.headers.get("X-Dashboard-Action") != "restart-proxy":
+                self._json(403, {"success": False, "error": "missing X-Dashboard-Action header"})
+                return
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+                if length > 0:
+                    self.rfile.read(min(length, 4096))
+            except Exception:
+                pass
+            code, result = restart_proxy()
+            invalidate_system_cache()
+            self._json(code, result)
             return
 
+        if self.headers.get("X-Dashboard-Action") != "set-client-range":
+            self._json(403, {"success": False, "error": "missing X-Dashboard-Action header"})
+            return
         try:
             length = int(self.headers.get("Content-Length") or 0)
-            if length > 0:
-                self.rfile.read(min(length, 4096))
-        except Exception:
-            pass
-
-        code, result = restart_proxy()
-        invalidate_system_cache()
+            if length <= 0 or length > 4096:
+                raise ValueError("пустое или слишком большое тело запроса")
+            payload = json.loads(self.rfile.read(length).decode("utf-8"))
+            if not isinstance(payload, dict):
+                raise ValueError("ожидается JSON-объект")
+        except Exception as e:
+            self._json(400, {"success": False, "error": "некорректный запрос: %s" % e})
+            return
+        code, result = set_client_range(payload.get("subnet"), payload.get("subnet6"))
         self._json(code, result)
 
 

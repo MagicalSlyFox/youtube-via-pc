@@ -5,6 +5,8 @@
   "proxy_port": 8443,
   "dashboard_host": "0.0.0.0",
   "dashboard_port": 8090,
+  "client_subnet": "10.88.63.0/24",
+  "client_subnet6": "fd42:6b1d:9e57::/64",
   "proxy_allowed_remote": ["10.77.31.0/24", "10.88.63.0/24", "10.77.31.1"],
   "dashboard_allowed_remote": ["10.77.31.0/24", "10.88.63.0/24"],
   "router_host": "10.77.31.1",
@@ -13,5 +15,5 @@
   "router_password": "CHANGE_ME",
   "router_timeout": 15,
   "task_proxy_name": "YoutubeViaPcProxy",
-  "phone_ipv4": "10.88.63.7"
+  "task_dashboard_name": "YoutubeViaPcDashboard"
 }

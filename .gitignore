@@ -29,3 +29,5 @@ desktop.ini
 # Local real-network RouterOS script (contains real addresses)
 *.local.rsc
 
+# Temporary maintenance switch that pauses dashboard WinBox polling
+pc/router_poll.pause

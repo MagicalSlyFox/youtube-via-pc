@@ -8,9 +8,14 @@
 # Change them to your real addresses before importing.
 # The script is idempotent: it removes and re-adds only the rules, address
 # list and DNS records owned by this project (identified by comments/list).
+# The src-address of the three rules can later be changed from the web
+# dashboard ("Client range") without re-importing this file.
 
-:local ytPhone4 "10.88.63.7/32"
-:local ytPhone6 "fd42:6b1d:9e57::7/128"
+# Client range: every WireGuard client in this IPv4 subnet is intercepted.
+# A single client can be written as /32. Set the real IPv6 ULA prefix for
+# the clients; if you do not want the IPv6 reject rule, comment out its line.
+:local ytClient4 "10.88.63.0/24"
+:local ytClient6 "fd42:6b1d:9e57::/64"
 :local ytPc4 "10.77.31.24"
 :local ytProxyPort "8443"
 :local ytList "yt"
@@ -82,14 +87,14 @@
 # Replace it with the /24 your rrN---sn-<cluster>.googlevideo.com names resolve to.
 /ip firewall address-list add list=$ytList address=203.0.113.0/24 comment=yt-google-cache
 
-# --- TCP 443 from the phone to the PC SNI proxy ---
-/ip firewall nat add chain=dstnat action=dst-nat to-addresses=$ytPc4 to-ports=$ytProxyPort protocol=tcp src-address=$ytPhone4 dst-address-list=$ytList dst-port=443 comment=$ytNatComment place-before=0
+# --- TCP 443 from the client range to the PC SNI proxy ---
+/ip firewall nat add chain=dstnat action=dst-nat to-addresses=$ytPc4 to-ports=$ytProxyPort protocol=tcp src-address=$ytClient4 dst-address-list=$ytList dst-port=443 comment=$ytNatComment place-before=0
 
 # --- reject QUIC so the client falls back to TCP ---
-/ip firewall filter add chain=forward action=reject reject-with=icmp-port-unreachable protocol=udp src-address=$ytPhone4 dst-address-list=$ytList dst-port=443 comment=$ytQuicComment place-before=0
+/ip firewall filter add chain=forward action=reject reject-with=icmp-port-unreachable protocol=udp src-address=$ytClient4 dst-address-list=$ytList dst-port=443 comment=$ytQuicComment place-before=0
 
-# --- reject the phone's IPv6 beyond the tunnel (avoids 10s timeouts) ---
-/ipv6 firewall filter add chain=forward action=reject reject-with=icmp-admin-prohibited src-address=$ytPhone6 comment=$ytIpv6Comment place-before=0
+# --- reject the clients' IPv6 beyond the tunnel (avoids 10s timeouts) ---
+/ipv6 firewall filter add chain=forward action=reject reject-with=icmp-admin-prohibited src-address=$ytClient6 comment=$ytIpv6Comment place-before=0
 
 # --- static A records for youtube.com / www / m (obtained via DoH) ---
 # Apex youtube.com returns NXDOMAIN through the ISP's DNS; these entries fix it.

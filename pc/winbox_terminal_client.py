@@ -243,6 +243,19 @@ class M2:
         return M2._key_header(key_tuple) + bytes([0x09, value & 0xFF])
 
     @staticmethod
+    def encode_session_id(value):
+        """Session id: u8 while it fits, u32 above 255 (RouterOS 7).
+
+        Truncating a session id above 255 silently addresses a different
+        session: the terminal opens and shows its banner, but every Data
+        frame is ignored. This was the cause of the 3011 polling wedges.
+        """
+        header = M2._key_header(M2.SESSION_ID)
+        if value <= 255:
+            return header + bytes([0x09, value & 0xFF])
+        return header + bytes([0x08]) + struct.pack('<I', value)
+
+    @staticmethod
     def encode_u8_user(key_id, value):
         """u8 with user namespace key."""
         return M2._user_key_header(key_id) + bytes([0x09, value & 0xFF])
@@ -329,10 +342,21 @@ class M2:
         body += M2.encode_u32_array(M2.SYS_TO, [76])
         body += M2.encode_u32_array(M2.SYS_FROM, [0, source_id])
         body += M2.encode_u32_user(3, counter)       # key_3 = counter
-        body += M2.encode_u8(M2.SESSION_ID, session_id)
+        body += M2.encode_session_id(session_id)
         body += M2.encode_u32(M2.SYS_CMD, 0x0A0067)
         if data is not None:
             body += M2.encode_raw_user(2, data)      # key_2 = raw terminal data
+        return b'M2' + body
+
+    @staticmethod
+    def build_mepty_close(source_id, session_id, counter):
+        """Ask RouterOS to close the terminal session (0x0A0066)."""
+        body = b''
+        body += M2.encode_u32_array(M2.SYS_TO, [76])
+        body += M2.encode_u32_array(M2.SYS_FROM, [0, source_id])
+        body += M2.encode_u32_user(3, counter)
+        body += M2.encode_session_id(session_id)
+        body += M2.encode_u32(M2.SYS_CMD, 0x0A0066)
         return b'M2' + body
 
 
@@ -751,7 +775,7 @@ class WinboxTerminalClient:
         body += M2.encode_bool(M2.SYS_REQUEST, True)
         rid = self._next_req_id()
         body += M2.encode_u8(M2.SYS_REQID, rid)
-        body += M2.encode_u8(M2.SESSION_ID, session_id)
+        body += M2.encode_session_id(session_id)
         msg = b'M2' + body
         self._send_raw_m2(msg)
         # Drain any response (not always expected, but some routers may reply)
@@ -773,7 +797,7 @@ class WinboxTerminalClient:
         body += M2.encode_bool(M2.SYS_REQUEST, True)
         rid = self._next_req_id()
         body += M2.encode_u8(M2.SYS_REQID, rid)
-        body += M2.encode_u8(M2.SESSION_ID, session_id)
+        body += M2.encode_session_id(session_id)
         msg = b'M2' + body
 
         resp = self._send_and_recv_raw(msg)
@@ -801,7 +825,7 @@ class WinboxTerminalClient:
         body += M2.encode_bool(M2.SYS_REQUEST, True)
         rid = self._next_req_id()
         body += M2.encode_u8(M2.SYS_REQID, rid)
-        body += M2.encode_u8(M2.SESSION_ID, session_id)
+        body += M2.encode_session_id(session_id)
         body += M2.encode_string_user(1, username)
         body += M2.encode_raw_user(9, salt)
         body += M2.encode_raw_user(10, hashed)
@@ -1088,7 +1112,7 @@ class WinboxTerminalClient:
         if self.encrypted or self.auth_session_id is None:
             return msg
         # Append session_id TLV to the M2 body
-        return msg + M2.encode_u8(M2.SESSION_ID, self.auth_session_id)
+        return msg + M2.encode_session_id(self.auth_session_id)
 
     def open_terminal(self, password, cols=80, rows=24):
         """Open terminal session: initial request, meptyLogin, ready signal."""
@@ -1159,9 +1183,22 @@ class WinboxTerminalClient:
 
     def send_terminal_input(self, data):
         """Send terminal keystroke(s)."""
-        msg = M2.build_mepty_data(self.source_id, self.session_id, self.counter, data)
+        # key_3 is the cumulative acknowledgement of terminal-output bytes
+        # received, not a count of bytes typed. Sending the input counter here
+        # closes RouterOS' ~8 KB output window and wedges the session.
+        msg = M2.build_mepty_data(self.source_id, self.session_id, self.recv_counter, data)
         self._encrypt_and_send(msg)
-        self.counter += len(data)
+
+    def close_terminal(self):
+        """Ask the router to close the mepty session before dropping TCP."""
+        if self.session_id is None or not self.authenticated:
+            return False
+        try:
+            msg = M2.build_mepty_close(self.source_id, self.session_id, self.recv_counter)
+            self._encrypt_and_send(msg)
+            return True
+        except Exception:
+            return False
 
     def receive_terminal_output(self, timeout=0.1):
         """Receive and extract terminal output bytes."""

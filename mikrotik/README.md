@@ -5,24 +5,28 @@
 ## Что делает `setup.rsc`
 
 - переменные вверху файла (значения по умолчанию — вымышленный пример, замените своими):
-  - `ytPhone4` — IPv4 телефона в WireGuard (по умолчанию `10.88.63.7/32`);
-  - `ytPhone6` — IPv6 ULA телефона (по умолчанию `fd42:6b1d:9e57::7/128`);
+  - `ytClient4` — IPv4‑диапазон клиентов WireGuard (по умолчанию `10.88.63.0/24`);
+    один клиент можно записать как `/32`;
+  - `ytClient6` — IPv6 ULA‑префикс клиентов (по умолчанию `fd42:6b1d:9e57::/64`);
   - `ytPc4` — IPv4 ПК с прокси (`10.77.31.24`);
   - `ytProxyPort` — порт прокси на ПК (`8443`);
 - удаляет прежние объекты проекта с комментариями `phone-youtube-*` / `phone-block-ipv6`
   и список `yt`, затем создаёт заново:
   - **address-list `yt`**: 21 основной домен, 10 дополнительных Google‑доменов,
     3 явных IP, 8 IPv4‑диапазонов Google и `203.0.113.0/24` (локальный GGC);
-  - **dstnat**: TCP/443 с `ytPhone4` и адресов из `yt` → `ytPc4:ytProxyPort`
+  - **dstnat**: TCP/443 с адресов из `ytClient4` в список `yt` → `ytPc4:ytProxyPort`
     (`comment=phone-youtube-sni-proxy`);
-  - **filter forward reject**: UDP/443 с `ytPhone4` в `yt` (QUIC) с ICMP port unreachable
+  - **filter forward reject**: UDP/443 с `ytClient4` в `yt` (QUIC) с ICMP port unreachable
     (`comment=phone-youtube-block-quic`);
-  - **IPv6 filter forward reject**: весь forwarded‑трафик с `ytPhone6` с
+  - **IPv6 filter forward reject**: весь forwarded‑трафик с `ytClient6` с
     `icmp-admin-prohibited` (`comment=phone-block-ipv6`), чтобы приложение не ждало
     10 секунд на IPv6;
 - удаляет и заново добавляет 22 статических A‑записи DNS для
   `youtube.com`, `www.youtube.com`, `m.youtube.com` с комментарием `user-youtube-doh`;
 - сбрасывает DNS‑кэш.
+
+Имена комментариев `phone-youtube-*` и `phone-block-ipv6` исторические: на них опираются
+панель и `rollback.rsc`, поэтому они сохранены, хотя правило теперь действует на диапазон.
 
 ## Импорт
 
@@ -35,6 +39,26 @@
    Если терминал находится не в корне файлов, укажите путь:
    `/import file-name="mikrotik/setup.rsc"` или полный путь в файловой системе роутера.
 
+## Смена диапазона из веб-панели
+
+После импорта `setup.rsc` диапазон можно менять без повторного импорта и без WinBox:
+в панели на ПК есть блок **«Диапазон клиентов WireGuard»** с полями IPv4 и IPv6 и кнопкой
+**«Применить на 3011»**. Панель через WinBox меняет `src-address` только у трёх правил:
+
+- `phone-youtube-sni-proxy` (NAT TCP/443 → ПК);
+- `phone-youtube-block-quic` (reject QUIC);
+- `phone-block-ipv6` (reject IPv6 клиентов).
+
+IPv4‑диапазон обязателен, IPv6 можно оставить пустым — тогда IPv6‑правило не меняется.
+Одиночный адрес тоже допустим (станет `/32` или `/128`). После изменения панель читает
+правила обратно и сверяет `src-address`; при ошибке пытается вернуть прежние значения.
+Новый IPv4‑диапазон также добавляется в `client_subnet` и в разрешённые адреса фаервола
+Windows (если у панели достаточно прав). Сам `setup.rsc` при этом не переписывается —
+если переимпортировать его позже, он вернёт диапазон из переменных в начале файла.
+
+Чтобы изменить диапазон навсегда для новых установок, поправьте `ytClient4`/`ytClient6`
+в `setup.rsc` (или в вашем локальном `setup.local.rsc`) и переимпортируйте его.
+
 ## Проверка
 
 ```
@@ -43,9 +67,14 @@
 /ipv6 firewall filter print stats where comment="phone-block-ipv6"
 /ip firewall address-list print count-only where list=yt
 /ip dns static print where comment="user-youtube-doh"
+/ip firewall nat print without-paging where comment="phone-youtube-sni-proxy"
+/ip firewall filter print without-paging where comment="phone-youtube-block-quic"
+/ipv6 firewall filter print without-paging where comment="phone-block-ipv6"
 ```
 
 - NAT‑правило должно иметь `action=dst-nat to-addresses=10.77.31.24 to-ports=8443`.
+- В `src-address` правил должны быть ваши диапазоны: для примеров из репозитория это
+  `10.88.63.0/24` и `fd42:6b1d:9e57::/64` (вымышленные адреса).
 - Счётчики должны расти, когда телефон обращается к YouTube.
 - В `yt` после резолва доменов должно быть около 160–170 записей (статические + динамические).
 
