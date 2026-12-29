@@ -1,0 +1,789 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>YouTube via PC — панель</title>
+<style>
+:root {
+  --bg: #060a12;
+  --bg-2: #0b1220;
+  --card: rgba(15, 24, 42, 0.86);
+  --card-2: rgba(10, 17, 32, 0.9);
+  --border: rgba(148, 163, 184, 0.15);
+  --border-strong: rgba(148, 163, 184, 0.28);
+  --text: #e8eef8;
+  --muted: #8fa0b9;
+  --dim: #65748b;
+  --accent: #38bdf8;
+  --accent-2: #818cf8;
+  --green: #34d399;
+  --green-soft: rgba(52, 211, 153, 0.12);
+  --amber: #fbbf24;
+  --amber-soft: rgba(251, 191, 36, 0.12);
+  --red: #fb7185;
+  --red-soft: rgba(251, 113, 133, 0.12);
+  --blue-soft: rgba(56, 189, 248, 0.12);
+  --violet: #a78bfa;
+  --mono: "Cascadia Code", "JetBrains Mono", Consolas, "SFMono-Regular", monospace;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --radius: 18px;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  font-family: var(--sans);
+  color: var(--text);
+  background:
+    radial-gradient(900px 520px at 8% -8%, rgba(56, 189, 248, 0.12), transparent 60%),
+    radial-gradient(800px 480px at 100% 0%, rgba(129, 140, 248, 0.11), transparent 58%),
+    radial-gradient(700px 420px at 50% 110%, rgba(52, 211, 153, 0.06), transparent 65%),
+    linear-gradient(180deg, var(--bg) 0%, var(--bg-2) 100%);
+  min-height: 100vh;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+.wrap { width: min(1280px, 100%); margin: 0 auto; padding: 26px 22px 60px; }
+.top { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 20px; flex-wrap: wrap; }
+.brand { display: flex; align-items: center; gap: 13px; min-width: 0; }
+.logo {
+  width: 44px; height: 44px; flex: 0 0 44px;
+  display: grid; place-items: center;
+  border-radius: 13px;
+  background: linear-gradient(135deg, #0ea5e9, #6366f1 55%, #a855f7);
+  color: #fff; font-size: 17px; line-height: 1;
+  box-shadow: 0 10px 30px rgba(56, 189, 248, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+.brand h1 { margin: 0; font-size: 21px; font-weight: 700; letter-spacing: -0.02em; }
+.brand h1 span { color: var(--muted); font-weight: 500; }
+.brand p { margin: 2px 0 0; color: var(--muted); font-size: 12.5px; }
+.top-right { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.refresh-note { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+.live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.6); animation: pulse 2.4s infinite; }
+@keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.5); } 70% { box-shadow: 0 0 0 7px rgba(52, 211, 153, 0); } 100% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0); } }
+.btn {
+  font: inherit; font-size: 13px; font-weight: 600;
+  border-radius: 10px; padding: 9px 13px; cursor: pointer;
+  transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease, opacity 0.15s;
+  border: 1px solid transparent; white-space: nowrap;
+}
+.btn:active { transform: translateY(1px); }
+.btn:disabled { opacity: 0.55; cursor: default; }
+.btn-ghost { background: rgba(148, 163, 184, 0.08); color: var(--text); border-color: var(--border); }
+.btn-ghost:hover:not(:disabled) { background: rgba(148, 163, 184, 0.15); border-color: var(--border-strong); }
+.btn-warn { background: var(--amber-soft); color: #fde68a; border-color: rgba(251, 191, 36, 0.35); }
+.btn-warn:hover:not(:disabled) { background: rgba(251, 191, 36, 0.2); border-color: rgba(251, 191, 36, 0.55); }
+.btn.spinning { position: relative; color: transparent; }
+.btn.spinning::after { content: ""; position: absolute; inset: 0; margin: auto; width: 13px; height: 13px; border: 2px solid var(--muted); border-top-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.banner { padding: 11px 14px; border-radius: 12px; margin: 0 0 16px; font-size: 13px; }
+.banner.error { background: var(--red-soft); border: 1px solid rgba(251, 113, 133, 0.35); color: #fecdd3; }
+.hidden { display: none !important; }
+.card { background: linear-gradient(180deg, rgba(17, 27, 48, 0.94), var(--card-2)); border: 1px solid var(--border); border-radius: var(--radius); padding: 17px 19px; box-shadow: 0 18px 45px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.035); }
+.hero { position: relative; border-radius: 22px; padding: 22px 24px; margin-bottom: 14px; border: 1px solid var(--border); background: linear-gradient(130deg, rgba(17, 27, 48, 0.95), rgba(8, 14, 27, 0.94)); display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px 20px; align-items: start; overflow: hidden; }
+.hero::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0.8; background: radial-gradient(420px 220px at 0% 0%, rgba(148, 163, 184, 0.1), transparent 65%); }
+.hero > * { position: relative; }
+.hero-main { min-width: 0; }
+.hero-label { font-size: 11px; letter-spacing: 0.15em; text-transform: uppercase; color: var(--muted); margin-bottom: 5px; }
+.hero-title-row { display: flex; align-items: center; gap: 11px; flex-wrap: wrap; }
+.hero h2 { margin: 0; font-size: clamp(25px, 3vw, 35px); line-height: 1.15; letter-spacing: -0.03em; font-weight: 720; }
+.hero p { margin: 9px 0 0; color: #b6c4d9; font-size: 14px; max-width: 850px; }
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--dim); flex: 0 0 auto; }
+.dot.big { width: 13px; height: 13px; }
+.dot.ok { background: var(--green); box-shadow: 0 0 14px rgba(52, 211, 153, 0.55); }
+.dot.warn { background: var(--amber); box-shadow: 0 0 14px rgba(251, 191, 36, 0.45); }
+.dot.down { background: var(--red); box-shadow: 0 0 14px rgba(251, 113, 133, 0.45); }
+.dot.idle { background: var(--accent); box-shadow: 0 0 14px rgba(56, 189, 248, 0.45); }
+.dot.loading { background: var(--dim); }
+.hero.state-ok { border-color: rgba(52, 211, 153, 0.28); }
+.hero.state-ok::before { background: radial-gradient(520px 240px at 0% 0%, rgba(52, 211, 153, 0.18), transparent 68%); }
+.hero.state-warn { border-color: rgba(251, 191, 36, 0.3); }
+.hero.state-warn::before { background: radial-gradient(520px 240px at 0% 0%, rgba(251, 191, 36, 0.15), transparent 68%); }
+.hero.state-down { border-color: rgba(251, 113, 133, 0.35); }
+.hero.state-down::before { background: radial-gradient(520px 240px at 0% 0%, rgba(251, 113, 133, 0.17), transparent 68%); }
+.hero.state-idle { border-color: rgba(56, 189, 248, 0.26); }
+.hero.state-idle::before { background: radial-gradient(520px 240px at 0% 0%, rgba(56, 189, 248, 0.14), transparent 68%); }
+.hero-actions { display: flex; align-items: flex-start; gap: 8px; }
+.hero-meta { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px 18px; color: var(--muted); font-size: 12px; padding-top: 3px; }
+.hero-meta b { color: #cbd7e8; font-weight: 600; }
+.chain { padding: 13px 17px; margin-bottom: 16px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.chain-title { color: var(--muted); font-size: 12px; letter-spacing: 0.03em; white-space: nowrap; }
+.chain-flow { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.node { display: inline-flex; align-items: baseline; gap: 6px; padding: 5px 10px; border-radius: 9px; background: rgba(148, 163, 184, 0.08); border: 1px solid rgba(148, 163, 184, 0.12); font-size: 12.5px; font-weight: 600; color: #dbe6f5; }
+.node small { color: var(--muted); font-weight: 500; font-family: var(--mono); font-size: 10.5px; }
+.node.accent { color: #a5e9ff; background: rgba(56, 189, 248, 0.11); border-color: rgba(56, 189, 248, 0.25); }
+.arrow { color: var(--dim); font-size: 14px; }
+.grid { display: grid; gap: 14px; margin-bottom: 14px; }
+.grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.grid-2 { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 11px; }
+.card-title { display: flex; align-items: center; gap: 8px; font-size: 11.5px; font-weight: 700; letter-spacing: 0.11em; text-transform: uppercase; color: var(--muted); }
+.card-state { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 650; color: #cbd7e8; text-align: right; }
+.card-main { font-size: 18px; font-weight: 700; letter-spacing: -0.015em; margin: 1px 0 11px; color: #f1f6fd; overflow-wrap: anywhere; }
+.kv { display: grid; gap: 7px; }
+.kv-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding-top: 7px; border-top: 1px solid rgba(148, 163, 184, 0.1); font-size: 12.5px; }
+.kv-row .k { color: var(--muted); }
+.kv-row .v { color: #dbe6f5; text-align: right; overflow-wrap: anywhere; }
+.mono { font-family: var(--mono); font-size: 0.94em; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.chip { font-family: var(--mono); font-size: 10.5px; color: #b8c7dc; border: 1px solid rgba(148, 163, 184, 0.15); background: rgba(148, 163, 184, 0.06); border-radius: 7px; padding: 3px 7px; white-space: nowrap; }
+.muted { color: var(--muted); }
+.small { font-size: 11.5px; }
+.metrics { display: grid; gap: 8px; }
+.metric { border: 1px solid rgba(148, 163, 184, 0.1); background: rgba(6, 12, 23, 0.36); border-radius: 12px; padding: 9px 11px; min-width: 0; }
+.metric-label { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 11.5px; }
+.metric-label span:last-child { color: var(--dim); font-family: var(--mono); font-size: 10px; }
+.metric-value { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; margin-top: 2px; overflow-wrap: anywhere; }
+.metric-sub { color: var(--muted); font-size: 11px; margin-top: 2px; overflow-wrap: anywhere; }
+.router-error { color: #fecdd3; background: var(--red-soft); border: 1px solid rgba(251, 113, 133, 0.25); border-radius: 10px; padding: 8px 10px; font-size: 11.5px; margin-top: 10px; overflow-wrap: anywhere; }
+.mini-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; margin-top: 12px; }
+.mini { border: 1px solid rgba(148, 163, 184, 0.1); background: rgba(6, 12, 23, 0.36); border-radius: 12px; padding: 10px 11px; min-width: 0; }
+.mini-label { font-size: 11px; color: var(--muted); min-height: 30px; }
+.mini-value { font-size: 20px; font-weight: 700; letter-spacing: -0.025em; margin-top: 2px; overflow-wrap: anywhere; }
+.mini-sub { font-size: 10.5px; color: var(--dim); margin-top: 2px; overflow-wrap: anywhere; }
+.section-title { margin: 0 0 12px; font-size: 13px; font-weight: 700; letter-spacing: 0.01em; color: #dbe6f5; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.section-title small { color: var(--muted); font-weight: 500; font-size: 11.5px; }
+.two-col { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.chart { height: 148px; display: flex; align-items: flex-end; gap: 5px; padding: 6px 2px 0; }
+.bar-col { flex: 1 1 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 6px; min-width: 0; }
+.bar { width: 100%; max-width: 34px; border-radius: 6px 6px 3px 3px; background: linear-gradient(180deg, #67e8f9, #3b82f6); min-height: 3px; box-shadow: 0 0 18px rgba(56, 189, 248, 0.12); transition: height 0.3s ease; }
+.bar.empty { background: rgba(148, 163, 184, 0.14); box-shadow: none; }
+.bar-label { color: var(--dim); font-size: 9.5px; font-family: var(--mono); white-space: nowrap; height: 14px; }
+.chart-note { color: var(--muted); font-size: 11.5px; margin-top: 8px; }
+.top-list { display: grid; gap: 9px; }
+.top-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: baseline; }
+.top-name { font-family: var(--mono); font-size: 11px; color: #c5d3e7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.top-val { color: #dbe6f5; font-size: 11.5px; font-weight: 650; white-space: nowrap; }
+.top-bar { grid-column: 1 / -1; height: 5px; background: rgba(148, 163, 184, 0.1); border-radius: 99px; overflow: hidden; }
+.top-bar > i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #22d3ee, #6366f1); }
+.empty-note { color: var(--muted); font-size: 12.5px; padding: 14px 0 4px; }
+.table-wrap { overflow: auto; border: 1px solid rgba(148, 163, 184, 0.1); border-radius: 12px; max-height: 440px; }
+table { width: 100%; border-collapse: collapse; font-size: 12.5px; min-width: 670px; }
+th { text-align: left; color: var(--muted); font-weight: 600; font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; padding: 10px 12px; background: rgba(8, 14, 27, 0.75); position: sticky; top: 0; z-index: 1; white-space: nowrap; }
+td { padding: 9px 12px; border-top: 1px solid rgba(148, 163, 184, 0.08); color: #cddaeb; vertical-align: middle; }
+td.time { white-space: nowrap; color: var(--muted); font-family: var(--mono); font-size: 11px; }
+td.host { font-family: var(--mono); font-size: 11.5px; max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+td.num { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.badge { display: inline-block; padding: 3px 8px; border-radius: 99px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.02em; white-space: nowrap; border: 1px solid transparent; }
+.badge.ok { color: #a7f3d0; background: var(--green-soft); border-color: rgba(52, 211, 153, 0.2); }
+.badge.error { color: #fecdd3; background: var(--red-soft); border-color: rgba(251, 113, 133, 0.25); }
+.badge.cancelled { color: #ddd6fe; background: rgba(167, 139, 250, 0.12); border-color: rgba(167, 139, 250, 0.22); }
+.badge.denied { color: #fde68a; background: var(--amber-soft); border-color: rgba(251, 191, 36, 0.22); }
+.prob-list { display: grid; gap: 8px; max-height: 340px; overflow: auto; }
+.prob { border: 1px solid rgba(148, 163, 184, 0.1); background: rgba(6, 12, 23, 0.34); border-radius: 11px; padding: 9px 11px; }
+.prob-head { display: flex; align-items: center; gap: 7px; justify-content: space-between; }
+.prob-time { color: var(--dim); font-family: var(--mono); font-size: 10.5px; white-space: nowrap; }
+.prob-sni { margin-top: 5px; font-family: var(--mono); font-size: 11px; color: #d2deee; overflow-wrap: anywhere; }
+.prob-detail { margin-top: 3px; color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
+details.raw { margin-top: 0; }
+details.raw summary { cursor: pointer; color: var(--muted); font-size: 12px; font-weight: 600; user-select: none; }
+details.raw summary:hover { color: #cbd7e8; }
+pre.raw-log { margin: 11px 0 0; max-height: 330px; overflow: auto; background: #050912; border: 1px solid rgba(148, 163, 184, 0.12); border-radius: 12px; padding: 12px 13px; color: #aebed4; font-family: var(--mono); font-size: 11px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
+.note { color: var(--muted); font-size: 11.5px; line-height: 1.55; margin-top: 10px; }
+.footer { color: var(--dim); font-size: 11px; line-height: 1.65; margin-top: 24px; padding-top: 16px; border-top: 1px solid rgba(148, 163, 184, 0.1); }
+.footer code { color: #a9b9cf; font-family: var(--mono); font-size: 10.5px; overflow-wrap: anywhere; }
+.toast { position: fixed; right: 20px; bottom: 20px; z-index: 50; max-width: min(420px, calc(100vw - 40px)); padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border-strong); background: rgba(9, 16, 30, 0.97); color: #e8eef8; font-size: 12.5px; box-shadow: 0 18px 45px rgba(0, 0, 0, 0.45); opacity: 0; transform: translateY(10px); pointer-events: none; transition: opacity 0.18s ease, transform 0.18s ease; }
+.toast.show { opacity: 1; transform: translateY(0); }
+.toast.ok { border-color: rgba(52, 211, 153, 0.4); }
+.toast.error { border-color: rgba(251, 113, 133, 0.5); color: #fecdd3; }
+.stale .card-main { color: var(--muted); }
+.card.stale { opacity: 0.86; }
+@media (max-width: 1080px) {
+  .grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid-2, .two-col { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 720px) {
+  .wrap { padding: 18px 13px 44px; }
+  .grid-3 { grid-template-columns: minmax(0, 1fr); }
+  .hero { grid-template-columns: minmax(0, 1fr); padding: 19px 17px; }
+  .hero-actions .btn { width: 100%; }
+  .mini-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .top { align-items: flex-start; }
+  .top-right { width: 100%; justify-content: space-between; }
+  .brand h1 { font-size: 19px; }
+  .chain { gap: 8px; padding: 12px 14px; }
+  .chain-title { width: 100%; }
+  .card { padding: 15px 15px; border-radius: 16px; }
+  .hero h2 { font-size: 27px; }
+  .toast { right: 12px; bottom: 12px; max-width: calc(100vw - 24px); }
+  .table-wrap table { min-width: 0; }
+  .table-wrap th:nth-child(3), .table-wrap td:nth-child(3) { display: none; }
+  .table-wrap th, .table-wrap td { padding: 8px 7px; font-size: 11px; }
+  .table-wrap td.host { max-width: 120px; }
+  .table-wrap .badge { padding: 2px 6px; font-size: 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .live-dot, .btn.spinning::after { animation: none; }
+  .bar, .toast { transition: none; }
+}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="top">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">▶</div>
+      <div>
+        <h1>YouTube <span>via PC</span></h1>
+        <p>панель состояния прототипа · <span id="hostname">—</span></p>
+      </div>
+    </div>
+    <div class="top-right">
+      <span class="refresh-note"><span class="live-dot" aria-hidden="true"></span> автообновление через <span id="countdown">5</span> с</span>
+      <button id="refreshBtn" class="btn btn-ghost" type="button">Обновить</button>
+    </div>
+  </header>
+
+  <div id="loadError" class="banner error hidden" role="alert"></div>
+
+  <section id="hero" class="hero state-loading" aria-live="polite">
+    <div class="hero-main">
+      <div class="hero-label">Сейчас</div>
+      <div class="hero-title-row"><span id="heroDot" class="dot big loading" aria-hidden="true"></span><h2 id="heroTitle">Загрузка…</h2></div>
+      <p id="heroDetail">Получаю состояние прокси, 3011 и ПК…</p>
+    </div>
+    <div class="hero-actions">
+      <button id="restartBtn" class="btn btn-warn" type="button">↻ Перезапустить прокси</button>
+    </div>
+    <div class="hero-meta">
+      <span>обновлено: <b id="updatedAt">—</b></span>
+      <span>данные 3011: <b id="routerUpdatedAt">—</b></span>
+    </div>
+  </section>
+
+  <section class="chain card" aria-label="Схема трафика">
+    <div class="chain-title">Как идёт трафик</div>
+    <div class="chain-flow">
+      <span class="node">📱 телефон <small id="chainPhone">—</small></span><span class="arrow">→</span>
+      <span class="node">WireGuard</span><span class="arrow">→</span>
+      <span class="node">MikroTik <small id="chainRouter">—</small></span><span class="arrow">→</span>
+      <span class="node accent">ПК:<span id="chainPcPort">8443</span> <small>SNI-прокси</small></span><span class="arrow">→</span>
+      <span class="node">zapret</span><span class="arrow">→</span>
+      <span class="node">YouTube</span>
+    </div>
+  </section>
+
+  <section class="grid grid-3" aria-label="Ключевые компоненты">
+    <article class="card" id="proxyCard">
+      <div class="card-head">
+        <div class="card-title"><span id="proxyDot" class="dot loading" aria-hidden="true"></span> SNI-прокси</div>
+        <div class="card-state" id="proxyState">—</div>
+      </div>
+      <div class="card-main" id="proxyMain">—</div>
+      <div class="kv">
+        <div class="kv-row"><span class="k">Процесс</span><span class="v mono" id="proxyPid">—</span></div>
+        <div class="kv-row"><span class="k">Слушает</span><span class="v mono" id="proxyListen">—</span></div>
+        <div class="kv-row"><span class="k">Работает</span><span class="v" id="proxyUptime">—</span></div>
+        <div class="kv-row"><span class="k">TCP-сессии</span><span class="v" id="proxySessions">—</span></div>
+        <div class="kv-row"><span class="k">Последняя активность</span><span class="v" id="proxyActivity">—</span></div>
+      </div>
+      <div class="chips" id="upstreamChips"></div>
+    </article>
+
+    <article class="card" id="routerCard">
+      <div class="card-head">
+        <div class="card-title"><span id="routerDot" class="dot loading" aria-hidden="true"></span> 3011 · перехват</div>
+        <div class="card-state" id="routerState">—</div>
+      </div>
+      <div class="card-main" id="routerMain">—</div>
+      <div class="metrics">
+        <div class="metric">
+          <div class="metric-label"><span>TCP 443 → ПК</span><span>phone-youtube-sni-proxy</span></div>
+          <div class="metric-value" id="natMetric">—</div>
+          <div class="metric-sub" id="natSub">—</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label"><span>QUIC UDP 443 отклонено</span><span>phone-youtube-block-quic</span></div>
+          <div class="metric-value" id="quicMetric">—</div>
+          <div class="metric-sub" id="quicSub">—</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label"><span>IPv6 телефона отклонено</span><span>phone-block-ipv6</span></div>
+          <div class="metric-value" id="ipv6Metric">—</div>
+          <div class="metric-sub" id="ipv6Sub">—</div>
+        </div>
+      </div>
+      <div class="router-error hidden" id="routerError"></div>
+    </article>
+
+    <article class="card" id="taskCard">
+      <div class="card-head">
+        <div class="card-title"><span id="taskDot" class="dot loading" aria-hidden="true"></span> Автозапуск прокси</div>
+        <div class="card-state" id="taskState">—</div>
+      </div>
+      <div class="card-main" id="taskMain">—</div>
+      <div class="kv">
+        <div class="kv-row"><span class="k">Задача</span><span class="v" id="taskName">—</span></div>
+        <div class="kv-row"><span class="k">Пользователь</span><span class="v">SYSTEM · при старте ПК</span></div>
+        <div class="kv-row"><span class="k">Последний запуск</span><span class="v" id="taskLastRun">—</span></div>
+        <div class="kv-row"><span class="k">Результат</span><span class="v" id="taskResult">—</span></div>
+      </div>
+    </article>
+  </section>
+
+  <section class="grid grid-2" aria-label="Zapret и статистика за час">
+    <article class="card" id="zapretCard">
+      <div class="card-head">
+        <div class="card-title"><span id="zapretDot" class="dot loading" aria-hidden="true"></span> zapret</div>
+        <div class="card-state" id="zapretState">—</div>
+      </div>
+      <div class="card-main" id="zapretMain">—</div>
+      <div class="kv">
+        <div class="kv-row"><span class="k">Процесс</span><span class="v" id="zapretPids">—</span></div>
+        <div class="kv-row"><span class="k">Запущен</span><span class="v" id="zapretStarted">—</span></div>
+        <div class="kv-row"><span class="k">Назначение</span><span class="v">обход DPI для исходящих соединений ПК</span></div>
+      </div>
+      <div class="note">Если zapret не запущен, прокси может упереться в DPI. Проверь winws2 на ПК.</div>
+    </article>
+
+    <article class="card" id="hourCard">
+      <div class="card-head">
+        <div class="card-title"><span class="dot ok" aria-hidden="true"></span> За последний час</div>
+        <div class="card-state" id="hourState">—</div>
+      </div>
+      <div class="mini-grid">
+        <div class="mini"><div class="mini-label">Соединений обслужено</div><div class="mini-value" id="hourClosed">—</div><div class="mini-sub">закрытых TCP-сессий</div></div>
+        <div class="mini"><div class="mini-label">Получено от YouTube</div><div class="mini-value" id="hourDown">—</div><div class="mini-sub">↓ download</div></div>
+        <div class="mini"><div class="mini-label">Отправлено с телефона</div><div class="mini-value" id="hourUp">—</div><div class="mini-sub">↑ upload</div></div>
+        <div class="mini"><div class="mini-label">Ошибки / отказы</div><div class="mini-value" id="hourErrors">—</div><div class="mini-sub" id="hourErrorsSub">по логу прокси</div></div>
+      </div>
+      <div class="note" id="hourNote">—</div>
+    </article>
+  </section>
+
+  <section class="two-col">
+    <article class="card">
+      <div class="section-title">Активность по минутам <small>байты, полученные прокси от YouTube</small></div>
+      <div class="chart" id="timeline" aria-label="График активности за 12 минут"></div>
+      <div class="chart-note">Высота столбца — объём ↓ за минуту. Наведи, чтобы увидеть точное значение.</div>
+    </article>
+    <article class="card">
+      <div class="section-title">Куда ходит телефон <small>топ SNI за последний час</small></div>
+      <div class="top-list" id="topSnis"></div>
+    </article>
+  </section>
+
+  <section class="card" style="margin-top:14px">
+    <div class="section-title">Последние соединения <small id="recentCount"></small></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Время</th><th>Хост (SNI)</th><th>Длительность</th><th>Трафик</th><th>Результат</th></tr></thead>
+        <tbody id="recentBody"><tr><td colspan="5" class="empty-note">Загрузка…</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="two-col" style="margin-top:14px">
+    <article class="card">
+      <div class="section-title">Проблемные события <small>ошибки сокетов и отказы allowlist</small></div>
+      <div class="prob-list" id="problems"></div>
+    </article>
+    <article class="card">
+      <details class="raw">
+        <summary>Показать сырой лог прокси (последние 80 строк)</summary>
+        <pre class="raw-log" id="rawLog">—</pre>
+      </details>
+      <div class="note">Лог: <span class="mono" id="logPath">yt_sni_proxy.log</span><br>
+      Прототип: при переключении ролика возможна пауза ~4–5 с из-за обрыва Onesie на стороне YouTube. Прокси видит закрытие от сервера первым; это ограничение связки приложение + SNI-прокси, а не сбой 3011.</div>
+    </article>
+  </section>
+
+  <footer class="footer">
+    Панель работает на ПК: <code>yt_dashboard.py</code> → <code id="dashboardUrl">…</code>.
+    Она только читает состояние и умеет перезапускать SNI-прокси; настройки 3011 и WireGuard не меняет.
+    Подробная схема — в README проекта и <code>docs/ARCHITECTURE.md</code>.
+  </footer>
+</main>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const REFRESH_DEFAULT = 5;
+  let refreshSeconds = REFRESH_DEFAULT;
+  let nextRefresh = Date.now() + REFRESH_DEFAULT * 1000;
+  let loading = false;
+  let restarting = false;
+  let lastData = null;
+  let toastTimer = null;
+
+  function esc(v) {
+    return String(v == null ? "" : v)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+  function num(n) {
+    if (n == null || isNaN(Number(n))) return "—";
+    return Number(n).toLocaleString("ru-RU");
+  }
+  function bytes(n) {
+    if (n == null || isNaN(Number(n))) return "—";
+    let v = Number(n);
+    const units = ["Б", "КБ", "МБ", "ГБ", "ТБ"];
+    let i = 0;
+    while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
+    const digits = i === 0 ? 0 : (v >= 100 ? 0 : (v >= 10 ? 1 : 2));
+    return v.toFixed(digits).replace(".", ",") + " " + units[i];
+  }
+  function duration(sec) {
+    if (sec == null || isNaN(Number(sec))) return "—";
+    const s = Math.max(0, Math.round(Number(sec)));
+    if (s < 60) return s + " с";
+    if (s < 3600) return Math.floor(s / 60) + " мин " + (s % 60) + " с";
+    if (s < 86400) return Math.floor(s / 3600) + " ч " + Math.floor((s % 3600) / 60) + " мин";
+    return Math.floor(s / 86400) + " дн " + Math.floor((s % 86400) / 3600) + " ч";
+  }
+  function clock(epoch) {
+    if (!epoch) return "—";
+    try { return new Date(Number(epoch) * 1000).toLocaleTimeString("ru-RU", { hour12: false }); }
+    catch (e) { return "—"; }
+  }
+  function dateTime(epoch) {
+    if (!epoch) return "—";
+    try {
+      return new Date(Number(epoch) * 1000).toLocaleString("ru-RU", {
+        day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit"
+      });
+    } catch (e) { return "—"; }
+  }
+  function rel(age) {
+    if (age == null || isNaN(Number(age))) return "нет данных";
+    const s = Math.max(0, Math.round(Number(age)));
+    if (s < 2) return "только что";
+    if (s < 60) return s + " с назад";
+    if (s < 3600) return Math.floor(s / 60) + " мин назад";
+    if (s < 86400) return Math.floor(s / 3600) + " ч назад";
+    return Math.floor(s / 86400) + " дн назад";
+  }
+  function setDot(id, cls) {
+    const el = $(id); if (!el) return;
+    el.className = "dot" + (id === "heroDot" ? " big" : "") + " " + cls;
+  }
+  function setText(id, text) { const el = $(id); if (el) el.textContent = text == null ? "—" : String(text); }
+  function setHTML(id, html) { const el = $(id); if (el) el.innerHTML = html; }
+  function setClass(id, cls) { const el = $(id); if (el) el.className = cls; }
+  function showError(text) {
+    const el = $("loadError");
+    if (!text) { el.classList.add("hidden"); el.textContent = ""; return; }
+    el.textContent = text; el.classList.remove("hidden");
+  }
+  function toast(text, kind) {
+    const el = $("toast");
+    el.textContent = text;
+    el.className = "toast show " + (kind || "");
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { el.className = "toast"; }, 5000);
+  }
+
+  function renderHero(overall) {
+    const state = (overall && overall.state) || "down";
+    $("hero").className = "hero state-" + state;
+    setDot("heroDot", state);
+    setText("heroTitle", (overall && overall.title) || "Нет данных");
+    setText("heroDetail", (overall && overall.detail) || "");
+  }
+
+  function renderProxy(d) {
+    const p = d.proxy || {};
+    const log = p.log || {};
+    if (p.running) {
+      setDot("proxyDot", "ok"); setText("proxyState", "работает");
+      setText("proxyMain", "Прокси запущен и слушает 8443");
+    } else {
+      setDot("proxyDot", "down"); setText("proxyState", "остановлен");
+      setText("proxyMain", "Прокси не запущен");
+    }
+    setText("proxyPid", p.pid ? "PID " + p.pid + (p.process ? " · " + p.process : "") : "—");
+    setText("proxyListen", p.running ? ((p.address || "0.0.0.0") + ":" + (p.port || 8443)) : "—");
+    setText("proxyUptime", p.uptime_s != null ? duration(p.uptime_s) : "—");
+    setText("proxySessions", (p.clients || 0) + " входящих / " + (p.upstreams_total || 0) + " исходящих TCP");
+    setText("proxyActivity", log.last_activity_age_s != null ? rel(log.last_activity_age_s) : "нет активности");
+    const ups = p.upstreams || [];
+    if (ups.length) {
+      setHTML("upstreamChips", ups.slice(0, 8).map(u => '<span class="chip">' + esc(u.ip) + " ×" + esc(u.count) + "</span>").join(""));
+    } else {
+      setHTML("upstreamChips", '<span class="chip">активных upstream-соединений нет</span>');
+    }
+  }
+
+  function deltaText(r) {
+    if (!r || r.delta_packets == null) return "";
+    return " · +" + num(r.delta_packets) + " пакетов";
+  }
+
+  function renderRouter(d) {
+    const r = d.router || {};
+    const rules = r.rules || {};
+    const nat = rules.nat || {}, quic = rules.quic || {}, ipv6 = rules.ipv6 || {};
+    const card = $("routerCard");
+    if (r.ok) {
+      const natOk = nat.present === true;
+      setDot("routerDot", natOk ? "ok" : "warn");
+      setText("routerState", natOk ? "перехват активен" : "правила не найдены");
+      setText("routerMain", natOk ? "TCP 443 с телефона идёт на ПК" : "Правило перехвата отсутствует");
+      card.classList.toggle("stale", !natOk);
+    } else {
+      setDot("routerDot", "warn");
+      setText("routerState", r.last_ok_at ? "нет связи · данные устарели" : "проверяется…");
+      setText("routerMain", r.last_ok_at ? "3011 сейчас не отвечает" : "Подключаюсь к 3011…");
+      card.classList.add("stale");
+    }
+    setText("natMetric", bytes(nat.bytes));
+    setText("natSub", num(nat.packets) + " пакетов" + deltaText(nat));
+    setText("quicMetric", num(quic.packets) + " пакетов");
+    setText("quicSub", bytes(quic.bytes) + deltaText(quic));
+    setText("ipv6Metric", num(ipv6.packets) + " пакетов");
+    setText("ipv6Sub", bytes(ipv6.bytes) + deltaText(ipv6));
+    const errBox = $("routerError");
+    if (!r.ok) {
+      let msg = "Ошибка 3011: " + (r.error || "нет ответа");
+      if (r.last_ok_at) msg += " · последние успешные данные: " + rel(r.age_s);
+      errBox.textContent = msg;
+      errBox.classList.remove("hidden");
+    } else {
+      errBox.classList.add("hidden");
+    }
+    setText("routerUpdatedAt", r.last_ok_at ? clock(r.last_ok_at) + " (" + rel(r.age_s) + ")" : "—");
+  }
+
+  function renderTask(d) {
+    const t = (d.proxy || {}).task;
+    if (t) {
+      const ok = t.state === "Running" || t.state === "Queued";
+      setText("taskName", t.name || "—");
+      setDot("taskDot", ok ? "ok" : "warn");
+      setText("taskState", t.state_label || t.state || "—");
+      setText("taskMain", ok ? "Задача автозапуска активна" : "Задача автозапуска не выполняется");
+      setText("taskLastRun", t.last_run ? dateTime(t.last_run) : "—");
+      setText("taskResult", t.last_result_label || "—");
+      $("taskCard").classList.remove("stale");
+    } else {
+      setDot("taskDot", "loading");
+      setText("taskState", "нет данных");
+      setText("taskMain", "Статус задачи недоступен");
+      setText("taskName", "—");
+      setText("taskLastRun", "—");
+      setText("taskResult", "—");
+      $("taskCard").classList.add("stale");
+    }
+  }
+
+  function renderZapret(d) {
+    const z = (d.proxy || {}).zapret || {};
+    const items = z.items || [];
+    if (z.running) {
+      setDot("zapretDot", "ok"); setText("zapretState", "работает");
+      setText("zapretMain", "winws2 запущен — DPI-обход активен");
+      setText("zapretPids", items.map(x => "PID " + x.pid).join(", ") || (z.pids || []).map(p => "PID " + p).join(", ") || "—");
+      setText("zapretStarted", items[0] && items[0].started_at ? dateTime(items[0].started_at) : "—");
+    } else {
+      setDot("zapretDot", "warn"); setText("zapretState", "не запущен");
+      setText("zapretMain", "winws2 не найден");
+      setText("zapretPids", "—"); setText("zapretStarted", "—");
+    }
+  }
+
+  function renderHour(d) {
+    const log = (d.proxy || {}).log || {};
+    setText("hourClosed", num(log.closed_last_hour || 0));
+    setText("hourDown", bytes(log.down_last_hour || 0));
+    setText("hourUp", bytes(log.up_last_hour || 0));
+    setText("hourErrors", num(log.errors_last_hour || 0));
+    setText("hourErrorsSub", num(log.denied_last_hour || 0) + " отказов allowlist");
+    setText("hourState", log.last_activity_age_s != null ? "активность " + rel(log.last_activity_age_s) : "активности нет");
+    setText("hourNote", "Данные из лога прокси; окно — последние 60 минут. Ошибки — сбросы/обрывы TCP, отказы — SNI вне allowlist.");
+  }
+
+  function renderTimeline(d) {
+    const timeline = ((d.proxy || {}).log || {}).timeline || [];
+    const max = Math.max(1, ...timeline.map(x => x.bytes || 0));
+    const html = timeline.map((x, i) => {
+      const b = x.bytes || 0;
+      const pct = b > 0 ? Math.max(4, Math.round(b / max * 100)) : 0;
+      const h = pct + "%";
+      const title = (x.label || "") + " — " + bytes(b) + ", соединений: " + num(x.count || 0);
+      return '<div class="bar-col" title="' + esc(title) + '">' +
+        '<div class="bar' + (b > 0 ? "" : " empty") + '" style="height:' + h + '"></div>' +
+        '<div class="bar-label">' + (i % 2 === 0 ? esc(x.label || "") : "") + "</div></div>";
+    }).join("");
+    setHTML("timeline", html);
+  }
+
+  function renderTopSnis(d) {
+    const list = ((d.proxy || {}).log || {}).top_snis || [];
+    if (!list.length) {
+      setHTML("topSnis", '<div class="empty-note">За последний час соединений через прокси не было.</div>');
+      return;
+    }
+    const max = Math.max(1, ...list.map(x => x.bytes || 0));
+    setHTML("topSnis", list.map(x => {
+      const w = Math.max(3, Math.round((x.bytes || 0) / max * 100));
+      return '<div class="top-row">' +
+        '<div class="top-name" title="' + esc(x.sni) + '">' + esc(x.sni) + "</div>" +
+        '<div class="top-val">' + bytes(x.bytes) + " · " + num(x.count) + "×</div>" +
+        '<div class="top-bar"><i style="width:' + w + '%"></i></div></div>';
+    }).join(""));
+  }
+
+  function renderRecent(d) {
+    const recent = ((d.proxy || {}).log || {}).recent || [];
+    const tbody = $("recentBody");
+    setText("recentCount", recent.length ? "последние " + recent.length + " записей" : "");
+    if (!recent.length) {
+      tbody.innerHTML = '<tr><td colspan="5" class="empty-note">Пока нет записей — телефон ещё не обращался через прокси.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = recent.map(ev => {
+      const time = esc(ev.time || clock(ev.ts));
+      const host = esc(ev.sni || "—");
+      const dur = ev.duration_s != null ? esc(duration(ev.duration_s)) : "—";
+      const traffic = ev.type === "closed"
+        ? "↓ " + esc(bytes(ev.down_bytes)) + "&nbsp; ↑ " + esc(bytes(ev.up_bytes))
+        : "—";
+      const badgeClass = esc(ev.result || "ok");
+      const badgeLabel = esc(ev.result_label || ev.result || "—");
+      let tooltip = "";
+      if (ev.type === "closed") {
+        tooltip = "first=" + (ev.first || "—") + "; client_up=" + (ev.status_client_up || "—") + "; up_client=" + (ev.status_up_client || "—");
+      }
+      return "<tr>" +
+        '<td class="time">' + time + "</td>" +
+        '<td class="host" title="' + esc(host) + '">' + host + "</td>" +
+        '<td class="num">' + dur + "</td>" +
+        '<td class="num">' + traffic + "</td>" +
+        '<td><span class="badge ' + badgeClass + '" title="' + esc(tooltip) + '">' + badgeLabel + "</span></td></tr>";
+    }).join("");
+  }
+
+  function renderProblems(d) {
+    const problems = ((d.proxy || {}).log || {}).problems || [];
+    if (!problems.length) {
+      setHTML("problems", '<div class="empty-note">Ошибок сокетов и отказов allowlist не зафиксировано.</div>');
+      return;
+    }
+    setHTML("problems", problems.map(ev => {
+      const detailParts = [];
+      if (ev.type === "closed") {
+        if (ev.status_client_up) detailParts.push("client_up=" + ev.status_client_up);
+        if (ev.status_up_client) detailParts.push("up_client=" + ev.status_up_client);
+        if (ev.first) detailParts.push("first=" + ev.first);
+        if (ev.duration_s != null) detailParts.push("длительность " + duration(ev.duration_s));
+      } else if (ev.type === "denied") {
+        detailParts.push("SNI вне allowlist");
+      }
+      return '<div class="prob"><div class="prob-head"><span class="badge ' + esc(ev.result || "error") + '">' + esc(ev.result_label || ev.result) + "</span>" +
+        '<span class="prob-time">' + esc((ev.date || "") + " " + (ev.time || "")) + "</span></div>" +
+        '<div class="prob-sni">' + esc(ev.sni || "—") + "</div>" +
+        '<div class="prob-detail">' + esc(detailParts.join(" · ") || "—") + "</div></div>";
+    }).join(""));
+  }
+
+  function renderRaw(d) {
+    const tail = ((d.proxy || {}).log || {}).raw_tail || [];
+    const pre = $("rawLog");
+    pre.textContent = tail.length ? tail.join("\n") : "Лог пока пуст.";
+    if (tail.length) pre.scrollTop = pre.scrollHeight;
+    setText("logPath", ((d.proxy || {}).log || {}).path || "—");
+  }
+
+  function render(d) {
+    lastData = d;
+    window.__ytData = d;
+    const meta = d.meta || {};
+    setText("hostname", d.host || "ПК");
+    setText("chainPhone", meta.phone_ipv4 || "—");
+    setText("chainRouter", meta.router_host || "—");
+    setText("chainPcPort", meta.proxy_port || 8443);
+    setText("dashboardUrl", window.location.origin);
+    setText("updatedAt", clock(d.generated_at));
+    renderHero(d.overall || {});
+    renderProxy(d);
+    renderRouter(d);
+    renderTask(d);
+    renderZapret(d);
+    renderHour(d);
+    renderTimeline(d);
+    renderTopSnis(d);
+    renderRecent(d);
+    renderProblems(d);
+    renderRaw(d);
+  }
+
+  async function loadStatus(manual) {
+    if (loading || restarting) return;
+    loading = true;
+    const btn = $("refreshBtn");
+    btn.disabled = true; btn.classList.add("spinning");
+    if (manual) showError("");
+    try {
+      const resp = await fetch("/api/status", { cache: "no-store" });
+      if (!resp.ok) throw new Error("HTTP " + resp.status);
+      const data = await resp.json();
+      render(data);
+      showError("");
+      refreshSeconds = Number(data.refresh_seconds) || REFRESH_DEFAULT;
+    } catch (e) {
+      showError("Панель не получает статус: " + (e && e.message ? e.message : e) + ". Проверь задачу YoutubeViaPcDashboard на ПК.");
+    } finally {
+      loading = false;
+      btn.disabled = false; btn.classList.remove("spinning");
+      nextRefresh = Date.now() + refreshSeconds * 1000;
+      setText("countdown", refreshSeconds);
+    }
+  }
+
+  async function restartProxy() {
+    if (restarting) return;
+    const ok = window.confirm("Перезапустить SNI-прокси?\n\nТекущий ролик на телефоне может прерваться на несколько секунд.");
+    if (!ok) return;
+    restarting = true;
+    const btn = $("restartBtn");
+    btn.disabled = true; btn.textContent = "Перезапускаю…";
+    showError("");
+    try {
+      const resp = await fetch("/api/proxy/restart", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Dashboard-Action": "restart-proxy" },
+        body: "{}"
+      });
+      let data = null;
+      try { data = await resp.json(); } catch (e) { data = null; }
+      if (!resp.ok || !data || !data.success) {
+        throw new Error((data && (data.error || data.log)) || ("HTTP " + resp.status));
+      }
+      toast("Прокси перезапущен" + (data.new_pid ? ", новый PID " + data.new_pid : ""), "ok");
+      await new Promise(resolve => setTimeout(resolve, 900));
+    } catch (e) {
+      toast("Не удалось перезапустить: " + (e && e.message ? e.message : e), "error");
+    } finally {
+      restarting = false;
+      btn.disabled = false; btn.textContent = "↻ Перезапустить прокси";
+    }
+    await loadStatus(true);
+  }
+
+  function tick() {
+    if (restarting) { setText("countdown", "…"); return; }
+    const left = Math.max(0, Math.ceil((nextRefresh - Date.now()) / 1000));
+    setText("countdown", left);
+    if (left <= 0 && !loading && !document.hidden) {
+      nextRefresh = Date.now() + 60000; // avoid repeated firing while loading
+      loadStatus(false);
+    }
+  }
+
+  $("refreshBtn").addEventListener("click", () => loadStatus(true));
+  $("restartBtn").addEventListener("click", restartProxy);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && !loading && !restarting) loadStatus(false);
+  });
+
+  loadStatus(true);
+  setInterval(tick, 500);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,31 @@
+# Local configuration contains the MikroTik password
+pc/config.json
+config.json
+
+# Runtime logs
+*.log
+pc/*.log
+*.log.*
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.venv/
+venv/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+
+# Local install artefacts
+*.bak
+*.tmp
+
+# Local real-network RouterOS script (contains real addresses)
+*.local.rsc
+

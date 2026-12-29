@@ -1,0 +1,17 @@
+{
+  "python_path": "",
+  "pythonw_path": "",
+  "proxy_host": "0.0.0.0",
+  "proxy_port": 8443,
+  "dashboard_host": "0.0.0.0",
+  "dashboard_port": 8090,
+  "proxy_allowed_remote": ["10.77.31.0/24", "10.88.63.0/24", "10.77.31.1"],
+  "dashboard_allowed_remote": ["10.77.31.0/24", "10.88.63.0/24"],
+  "router_host": "10.77.31.1",
+  "router_winbox_port": 8291,
+  "router_user": "admin",
+  "router_password": "CHANGE_ME",
+  "router_timeout": 15,
+  "task_proxy_name": "YoutubeViaPcProxy",
+  "phone_ipv4": "10.88.63.7"
+}
